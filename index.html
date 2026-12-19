@@ -162,6 +162,8 @@ a.pick small, button.pick small { margin-left: 0; }
 .cg-cell { height: 22px; border-radius: 5px; border: 0; padding: 0; background: var(--cg-grey); cursor: default; }
 .cg-cell.free { background: var(--free); cursor: pointer; }
 .cg-cell.free:hover { filter: brightness(.9); }
+.cg-cell.free.guess { background: color-mix(in srgb, var(--free) 40%, var(--card)); box-shadow: inset 0 0 0 1px var(--free); }
+.free-guess { font-size: .72rem; color: var(--ink-soft); margin: -2px 0 4px; }
 .cg-cell.booked { background: var(--booked); }
 .cg-cell.ours { background: var(--ball); }
 .cg-cell.ours.full { box-shadow: inset 0 0 0 3px var(--match); }
@@ -519,6 +521,8 @@ const hallColor = h => HALL_COLORS[Math.max(0, DB.halls.findIndex(x => x.id === 
 const DEFAULT_HALL = 'PADELZONE VÖSENDORF';   // Standardhalle: steht überall zuerst und ist pro Tag vorausgewählt
 const teamHalls = () => DB.halls;
 const defaultHall = () => DB.halls.find(h => h.name === DEFAULT_HALL) || DB.halls[0];
+// Ohne importierte Belegung gelten alle Plätze als frei: man kann vorschlagen, der Organisator entscheidet (Haken „Platz ist fix reserviert“)
+const guessGrid = hall => { const g = {}; for (let hh = hall.first_hour; hh <= hall.last_hour; hh++) g[hh] = 'o'.repeat(hall.courts); return g; };
 const allGroupIds = () => DB.groups.map(g => g.id);
 const gridKey = (hallId, date) => `${hallId}|${date}`;
 const shortOf = p => p.short || p.name.slice(0, 2);
@@ -706,7 +710,7 @@ function renderLegend() {
   add(bottom, 'var(--ball)', 'Match steht (4 Spieler)'); add(bottom, 'var(--accent)', 'Deine Plätze');
   teamHalls().forEach(h => add(bottom, `color-mix(in srgb, ${hallColor(h)} 30%, var(--card)); border: 2px solid ${hallColor(h)}`, h.name, true));
   if (teamHalls().some(h => Array.isArray(h.singles) && h.singles.length)) add(bottom, 'var(--free); background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.45) 5px 8px)', 'E = Einzelplatz (2 Spieler)', true);
-  add(bottom, 'var(--free)', 'Halle frei', true); add(bottom, 'var(--booked)', 'gebucht', true); add(bottom, 'var(--ball)', 'unser Slot', true); add(bottom, 'var(--ball); box-shadow: inset 0 0 0 3px var(--match)', 'Match steht', true);
+  add(bottom, 'var(--free)', 'Halle frei', true); add(bottom, 'color-mix(in srgb, var(--free) 40%, var(--card)); border: 1px dashed var(--free)', 'nicht importiert, Vorschlag möglich', true); add(bottom, 'var(--booked)', 'gebucht', true); add(bottom, 'var(--ball)', 'unser Slot', true); add(bottom, 'var(--ball); box-shadow: inset 0 0 0 3px var(--match)', 'Match steht', true);
 }
 
 // ======================= Woche =======================
@@ -759,31 +763,30 @@ function renderWeek() {
     const winStart = i < 5 ? DB.window.wd : DB.window.we; let anyGrid = false;
     let dayHalls = halls;
     if (halls.length > 1 && !isPast) {
-      const withGrid = halls.filter(h => DB.grids[gridKey(h.id, key)]);
-      let pick = hallById(dayHall[key]); if (!pick || !halls.includes(pick)) { const dh = defaultHall(); pick = (dh && DB.grids[gridKey(dh.id, key)]) ? dh : withGrid[0] || dh || halls[0]; }
+      let pick = hallById(dayHall[key]); if (!pick || !halls.includes(pick)) pick = defaultHall() || halls[0];
       dayHalls = [pick];
       const wrap = document.createElement('div'); wrap.className = 'hall-pick'; wrap.style.setProperty('--hall', hallColor(pick));
       const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Halle für diesen Tag');
-      halls.forEach(h => { const o = document.createElement('option'); o.value = h.id; o.textContent = h.name + (DB.grids[gridKey(h.id, key)] ? '' : ' (keine Belegung)'); o.selected = h.id === pick.id; sel.append(o); });
+      halls.forEach(h => { const o = document.createElement('option'); o.value = h.id; o.textContent = h.name + (DB.grids[gridKey(h.id, key)] ? '' : ' (Belegung nicht importiert)'); o.selected = h.id === pick.id; sel.append(o); });
       sel.addEventListener('change', () => { dayHall[key] = sel.value; renderWeek(); });
       wrap.append(sel); col.append(wrap);
     }
     dayHalls.forEach(hall => {
-      const cg = (DB.grids[gridKey(hall.id, key)] || {}).grid || {};
+      const guess = !DB.grids[gridKey(hall.id, key)], cg = guess ? guessGrid(hall) : DB.grids[gridKey(hall.id, key)].grid || {};
       const gridHours = isPast ? [] : Object.keys(cg).map(Number).filter(hh => hh >= winStart && !/^\.+$/.test(cg[hh])).sort((a, b) => a - b);
       if (!gridHours.length) return; anyGrid = true;
       const overlay = {};
       DB.slots.filter(s => s.date === key && !s.cancelled_at && s.hall_id === hall.id && s.court_idx !== null && s.court_idx !== undefined).forEach(s => { const h0 = hourOf(s.time), full = slotPlayers(s).length >= capOf(s); for (let hh = h0; hh < h0 + s.dur / 60; hh++) overlay[`${hh},${s.court_idx}`] = full ? 'F' : 'M'; });
       const blk = document.createElement('div'); blk.className = 'free-block'; blk.style.setProperty('--hall', hallColor(hall));
-      blk.innerHTML = `<div class="free-label"><img src="assets/ball.png" alt="">${hall.name}</div>${addrLink(hall, 'free-addr')}`;
+      blk.innerHTML = `<div class="free-label"><img src="assets/ball.png" alt="">${hall.name}</div>${addrLink(hall, 'free-addr')}${guess ? '<div class="free-guess">Belegung nicht importiert, alle Plätze als Vorschlag wählbar</div>' : ''}`;
       const grid = document.createElement('div'); grid.className = 'cg'; grid.style.gridTemplateColumns = `auto repeat(${hall.courts}, minmax(0, 1fr))`;
       grid.innerHTML = '<span></span>' + Array.from({ length: hall.courts }, (_, c) => `<span class="cg-p${isSingle(hall, c) ? ' single' : ''}" title="${courtName(hall, c)}${isSingle(hall, c) ? ' · 2 Spieler' : ''}">${isSingle(hall, c) ? 'E' : 'P'}${c + 1}</span>`).join('');
       gridHours.forEach(hh => {
         const lab = document.createElement('span'); lab.className = 'cg-h'; lab.textContent = `${hh}–${hh + 1}`; lab.title = `${pad(hh)}:00 bis ${pad(hh + 1)}:00`; grid.append(lab);
         for (let c = 0; c < hall.courts; c++) {
           const ov = overlay[`${hh},${c}`], raw = cg[hh][c] || '.', st = ov ? 'M' : raw === 'M' ? 'X' : raw, b = document.createElement('button'); b.type = 'button';
-          b.className = 'cg-cell ' + (st === 'o' ? 'free' : st === 'X' ? 'booked' : st === 'M' ? 'ours' + (ov === 'F' ? ' full' : '') : '') + (isSingle(hall, c) ? ' single' : '');
-          b.title = st === 'o' ? `${hall.name}, ${courtName(hall, c)}, ${hh}–${hh + 1} Uhr frei${isSingle(hall, c) ? ' (2 Spieler)' : ''}. Tippen: Slot anlegen und dich eintragen` : st === 'X' ? 'In der Halle gebucht' : st === 'M' ? (ov === 'F' ? 'Unser Slot, Match steht' : 'Unser Slot') : 'Nicht buchbar';
+          b.className = 'cg-cell ' + (st === 'o' ? 'free' + (guess ? ' guess' : '') : st === 'X' ? 'booked' : st === 'M' ? 'ours' + (ov === 'F' ? ' full' : '') : '') + (isSingle(hall, c) ? ' single' : '');
+          b.title = st === 'o' ? `${hall.name}, ${courtName(hall, c)}, ${hh}–${hh + 1} Uhr ${guess ? 'nicht importiert, vermutlich frei' : 'frei'}${isSingle(hall, c) ? ' (2 Spieler)' : ''}. Tippen: ${guess ? 'Vorschlag eintragen' : 'Slot anlegen'} und dich eintragen` : st === 'X' ? 'In der Halle gebucht' : st === 'M' ? (ov === 'F' ? 'Unser Slot, Match steht' : 'Unser Slot') : 'Nicht buchbar';
           if (st === 'o') b.addEventListener('click', () => claimFree(key, hall, hh, c)); else b.disabled = true;
           grid.append(b);
         }
@@ -1067,8 +1070,8 @@ function choose(title, text, options) {
   });
 }
 async function claimFree(key, hall, hh, c) {
-  const row = DB.grids[gridKey(hall.id, key)]; if (!row || !row.grid[hh] || row.grid[hh][c] !== 'o') return;
-  const twoFree = !!(row.grid[hh + 1] && row.grid[hh + 1][c] === 'o');
+  const row = DB.grids[gridKey(hall.id, key)], g0 = row ? row.grid : guessGrid(hall); if (!g0[hh] || g0[hh][c] !== 'o') return;
+  const twoFree = !!(g0[hh + 1] && g0[hh + 1][c] === 'o');
   const opts = [{ value: 60, label: '1 Stunde', hint: `${pad(hh)}:00–${pad(hh + 1)}:00` }];
   if (twoFree) opts.push({ value: 120, label: '2 Stunden', hint: `${pad(hh)}:00–${pad(hh + 2)}:00` });
   const dur = await choose('Wie lange?', `${hall.name}, ${courtName(hall, c)}${isSingle(hall, c) ? ' (2 Spieler)' : ''}, ${(d => `${WD_SHORT[(d.getDay() + 6) % 7]} ${d.getDate()}. ${MON[d.getMonth()]}`)(new Date(key + 'T12:00:00'))}`, opts); if (!dur) return;
@@ -1078,8 +1081,8 @@ async function claimFree(key, hall, hh, c) {
     if (isSingle(hall, c)) rec.max_players = 2;
     const { data: slot, error } = await sb.from('slots').insert(rec).select().single(); if (error) throw error;
     const { error: e2 } = await sb.from('signups').insert({ slot_id: slot.id, player_id: me.id }); if (e2) throw e2;
-    let g = withCell(row.grid, hh, c, 'M'); if (two) g = withCell(g, hh + 1, c, 'M'); await saveGrid(hall.id, key, g);
-    toast(`Slot ${pad(hh)}:00 auf ${courtName(hall, c)} angelegt (${dur / 60}h${isSingle(hall, c) ? ', 2 Spieler' : ''}), du bist eingetragen.`); await reload();
+    if (row) { let g = withCell(row.grid, hh, c, 'M'); if (two) g = withCell(g, hh + 1, c, 'M'); await saveGrid(hall.id, key, g); }
+    toast(`${row ? 'Slot' : 'Vorschlag'} ${pad(hh)}:00 auf ${courtName(hall, c)} angelegt (${dur / 60}h${isSingle(hall, c) ? ', 2 Spieler' : ''}), du bist eingetragen.`); await reload();
   } catch (e) { fail(e, 'Slot anlegen'); }
 }
 function hallEditor(s, host) {
