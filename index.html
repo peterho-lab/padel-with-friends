@@ -768,7 +768,12 @@ function renderWeek() {
     const winStart = i < 5 ? DB.window.wd : DB.window.we; let anyGrid = false;
     let dayHalls = halls;
     if (halls.length > 1 && !isPast) {
-      let pick = hallById(dayHall[key]); if (!pick || !halls.includes(pick)) pick = defaultHall() || halls[0];
+      let pick = hallById(dayHall[key]);
+      if (!pick || !halls.includes(pick)) {
+        // Halle des Termins an diesem Tag (bei mehreren: meiste Zusagen, dann frühester), sonst Standardhalle
+        const best = slots.filter(s => !s.cancelled_at && s.hall_id).sort((a, b) => (slotPlayers(b).length - slotPlayers(a).length) || a.time.localeCompare(b.time))[0];
+        pick = (best && hallById(best.hall_id)) || defaultHall() || halls[0];
+      }
       dayHalls = [pick];
       const wrap = document.createElement('div'); wrap.className = 'hall-pick'; wrap.style.setProperty('--hall', hallColor(pick));
       const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Halle für diesen Tag');
