@@ -117,6 +117,8 @@ a.pick small, button.pick small { margin-left: 0; }
 @media (max-width: 1100px) { .days { grid-template-columns: repeat(4, minmax(0,1fr)); } }
 @media (max-width: 720px) { .days { grid-template-columns: 1fr; } .day.past-empty { display: none; } }
 .day { background: var(--card); border-radius: 20px; padding: 14px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.day.weekend { background: color-mix(in srgb, var(--ball-soft) 55%, var(--card)); border: 2px solid var(--line); }
+.day.weekend .day-head h3 { color: var(--ink-soft); }
 .day.today { outline: 3px solid var(--ball); }
 .day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .day-head h3 { font-size: 1.05rem; }
@@ -162,7 +164,8 @@ a.pick small, button.pick small { margin-left: 0; }
 .cg-cell { height: 22px; border-radius: 5px; border: 0; padding: 0; background: var(--cg-grey); cursor: default; }
 .cg-cell.free { background: var(--free); cursor: pointer; }
 .cg-cell.free:hover { filter: brightness(.9); }
-.cg-cell.free.guess { background: color-mix(in srgb, var(--free) 40%, var(--card)); box-shadow: inset 0 0 0 1px var(--free); }
+.cg-cell.free.guess { background: color-mix(in srgb, var(--cg-grey) 45%, var(--card)); border: 1px dashed var(--ink-soft); }
+.cg-cell.free.guess:hover { background: var(--cg-grey); filter: none; }
 .free-guess { font-size: .72rem; color: var(--ink-soft); margin: -2px 0 4px; }
 .cg-cell.booked { background: var(--booked); }
 .cg-cell.ours { background: var(--ball); }
@@ -710,7 +713,7 @@ function renderLegend() {
   add(bottom, 'var(--ball)', 'Match steht (4 Spieler)'); add(bottom, 'var(--accent)', 'Deine Plätze');
   teamHalls().forEach(h => add(bottom, `color-mix(in srgb, ${hallColor(h)} 30%, var(--card)); border: 2px solid ${hallColor(h)}`, h.name, true));
   if (teamHalls().some(h => Array.isArray(h.singles) && h.singles.length)) add(bottom, 'var(--free); background-image: repeating-linear-gradient(135deg, transparent 0 5px, rgba(255,255,255,.45) 5px 8px)', 'E = Einzelplatz (2 Spieler)', true);
-  add(bottom, 'var(--free)', 'Halle frei', true); add(bottom, 'color-mix(in srgb, var(--free) 40%, var(--card)); border: 1px dashed var(--free)', 'nicht importiert, Vorschlag möglich', true); add(bottom, 'var(--booked)', 'gebucht', true); add(bottom, 'var(--ball)', 'unser Slot', true); add(bottom, 'var(--ball); box-shadow: inset 0 0 0 3px var(--match)', 'Match steht', true);
+  add(bottom, 'var(--free)', 'Halle frei', true); add(bottom, 'color-mix(in srgb, var(--cg-grey) 45%, var(--card)); border: 1px dashed var(--ink-soft)', 'nicht importiert, Vorschlag möglich', true); add(bottom, 'var(--booked)', 'gebucht', true); add(bottom, 'var(--ball)', 'unser Slot', true); add(bottom, 'var(--ball); box-shadow: inset 0 0 0 3px var(--match)', 'Match steht', true);
 }
 
 // ======================= Woche =======================
@@ -733,7 +736,7 @@ function renderWeek() {
     const d = addDays(mon, i), key = iso(d), isPast = d < today, isToday = key === iso(today);
     const slots = DB.slots.filter(s => s.date === key).sort((a, b) => a.time.localeCompare(b.time));
     const col = document.createElement('section');
-    col.className = 'day' + (isToday ? ' today' : '') + (isPast ? ' past' : '') + (isPast && !slots.length ? ' past-empty' : '');
+    col.className = 'day' + (i >= 5 ? ' weekend' : '') + (isToday ? ' today' : '') + (isPast ? ' past' : '') + (isPast && !slots.length ? ' past-empty' : '');
     col.innerHTML = `<div class="day-head"><h3>${isToday ? 'Heute' : WD[i]}</h3><span class="date">${WD_SHORT[i]} ${d.getDate()}. ${MON[d.getMonth()]}</span></div>`;
 
     const avRows = DB.avail.filter(a => a.date === key), av = avRows.map(a => a.player_id);
