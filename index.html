@@ -510,7 +510,9 @@ function applyHashTarget() {
   pendingSlotId = slotId || null;
 }
 const weekLink = (dateKey, slotId) => `${location.origin}${location.pathname}#${G ? G.slug : ''}/${iso(mondayOf(new Date(dateKey + 'T12:00:00')))}${slotId ? '/' + slotId : ''}`;
-const groupBySlug = slug => DB.groups.find(g => g.slug === slug);
+// Alte Team-Links laufen weiter: TEAM KITE und TEAM FLORENS wurden am 19.12.2026 in TEAM 123 zusammengeführt
+const SLUG_ALIASES = { kite: 'team123', florens: 'team123' };
+const groupBySlug = slug => DB.groups.find(g => g.slug === slug) || (SLUG_ALIASES[slug] ? DB.groups.find(g => g.slug === SLUG_ALIASES[slug]) : undefined);
 const membersOf = g => DB.memberships.filter(m => m.group_id === g.id);
 const members = () => { if (!G) return []; const ids = new Set(membersOf(G).map(m => m.player_id)); return DB.players.filter(p => ids.has(p.id)); };
 const myRole = () => G && me ? (DB.memberships.find(m => m.group_id === G.id && m.player_id === me.id) || {}).role : undefined;
