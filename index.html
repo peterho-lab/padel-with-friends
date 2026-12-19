@@ -516,7 +516,9 @@ const hallById = id => DB.halls.find(h => h.id === id);
 const HALL_COLORS = ['#86CC12', '#3F7FD9', '#F0962E', '#8E5BD6', '#1F8A8A', '#C2185B', '#D4A017', '#5C6BC0'];
 const hallColor = h => HALL_COLORS[Math.max(0, DB.halls.findIndex(x => x.id === h.id)) % HALL_COLORS.length];
 // Hallen gelten für alle Teams (seit 28.11.2026); group_halls bleibt nur als Altlast in der Datenbank
+const DEFAULT_HALL = 'PADELZONE VÖSENDORF';   // Standardhalle: steht überall zuerst und ist pro Tag vorausgewählt
 const teamHalls = () => DB.halls;
+const defaultHall = () => DB.halls.find(h => h.name === DEFAULT_HALL) || DB.halls[0];
 const allGroupIds = () => DB.groups.map(g => g.id);
 const gridKey = (hallId, date) => `${hallId}|${date}`;
 const shortOf = p => p.short || p.name.slice(0, 2);
@@ -538,7 +540,7 @@ async function loadBase() {
     sb.from('group_halls').select('*'),
   ]);
   const err = [p, g, m, h, gh].find(r => r.error); if (err) throw err.error;
-  DB.players = p.data; DB.groups = g.data; DB.memberships = m.data; DB.halls = h.data; DB.groupHalls = gh.data;
+  DB.players = p.data; DB.groups = g.data; DB.memberships = m.data; DB.halls = h.data.slice().sort((a, b) => (b.name === DEFAULT_HALL) - (a.name === DEFAULT_HALL)); DB.groupHalls = gh.data;
   if (G) { G = DB.groups.find(x => x.id === G.id) || null; applyGroup(); }
   loaded = true;
 }
@@ -758,7 +760,7 @@ function renderWeek() {
     let dayHalls = halls;
     if (halls.length > 1 && !isPast) {
       const withGrid = halls.filter(h => DB.grids[gridKey(h.id, key)]);
-      let pick = hallById(dayHall[key]); if (!pick || !halls.includes(pick)) pick = withGrid[0] || halls[0];
+      let pick = hallById(dayHall[key]); if (!pick || !halls.includes(pick)) { const dh = defaultHall(); pick = (dh && DB.grids[gridKey(dh.id, key)]) ? dh : withGrid[0] || dh || halls[0]; }
       dayHalls = [pick];
       const wrap = document.createElement('div'); wrap.className = 'hall-pick'; wrap.style.setProperty('--hall', hallColor(pick));
       const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Halle für diesen Tag');
