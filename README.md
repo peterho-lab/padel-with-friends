@@ -20,7 +20,7 @@ Der Organisator importiert die Platzbelegung der EUROPAHALLE per Screenshot, die
 4. Seite veröffentlichen: GitHub Pages aus dem `main`-Branch, Ordner `/` (root).
 4b. Teams: danach `supabase/migration-groups.sql` ausführen (legt TEAM KITE mit den bestehenden Daten und TEAM 123 an). Jedes Team hat einen eigenen Link, z. B. `padelwithfriends.at/#kite`.
 4c. Hallen: danach `supabase/migration-halls.sql` ausführen. Hallen (Name, Plätze, Einzelplätze, Adresse) legt der Organisator in der App an; sie gelten für alle Teams. Jeder Import (Screenshot oder Eversports) und das Anzeige-Zeitfenster werden für alle Teams gleichzeitig gespeichert. Die Tabelle `group_halls` wird seit 28.11.2026 nicht mehr verwendet.
-4d. Weitere Erweiterungen, jeweils einmal ausführen: `migration-cancel.sql` (Absagen), `migration-comments.sql` (Kommentare), `migration-avail-part.sql` (Vormittag/Nachmittag), `migration-tournament.sql` (Turniere), `migration-reserved.sql` (Haken „Platz ist fix reserviert“), `migration-singles.sql` (Einzelplätze mit 2 Spielern, pro Halle im Hallen-Dialog markierbar), `migration-address.sql` (Adresse pro Halle, Karten-Link).
+4d. Weitere Erweiterungen, jeweils einmal ausführen: `migration-cancel.sql` (Absagen), `migration-comments.sql` (Kommentare), `migration-avail-part.sql` (Vormittag/Nachmittag), `migration-tournament.sql` (Turniere), `migration-reserved.sql` (Haken „Platz ist fix reserviert“), `migration-singles.sql` (Einzelplätze mit 2 Spielern, pro Halle im Hallen-Dialog markierbar), `migration-address.sql` (Adresse pro Halle, Karten-Link), `migration-ics.sql` (Kalender aus der Datenbank: Einladungs-Mail mit Kalender-Link, Team-Kalender zum Abonnieren).
 5. Domain `padelwithfriends.at`: A-Records auf 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153 und CNAME `www` → `peterho-lab.github.io`; die Datei `CNAME` im Repository trägt die Domain bei GitHub Pages ein.
 
 ## Sicherheit
@@ -36,6 +36,10 @@ Persönliche Daten (E-Mail-Adressen) liegen nur in der Datenbank, nicht im Repos
 - `assets/` – Logos und Bälle
 - `supabase/schema.sql` – Tabellen, Trigger (4-Spieler-Regel, Warteliste rückt nach), Zugriffsregeln
 - `design/padel-mockup.html` – klickbarer Entwurf ohne Datenbank (Demo-Daten im Browser)
+
+## Kalender
+
+Jeder Termin hat „📅 Kalender“ (Google, Outlook.com, .ics-Datei oder Team-Abo) und „✉️ Einladung“ (E-Mail an alle Mitspieler mit Termin, Ort, Kalender-Link und App-Link). Die Kalenderdateien liefert die Datenbank über `supabase/migration-ics.sql`: `rpc/slot_ics?slot_id=…` für einen Termin, `rpc/team_ics?team_slug=…` als Abo-Feed pro Team (webcal für Apple/Outlook, https für Google „Per URL“). Der Feed enthält keine abgesagten Termine und aktualisiert sich beim nächsten Abgleich des Kalenders.
 
 ## Belegung von Eversports holen (Lesezeichen)
 

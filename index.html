@@ -106,6 +106,9 @@ input[type=email], input[type=text], input[type=time], select {
 .bm-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .bm { display: inline-block; background: var(--ball); color: #173A14; font-weight: 800; padding: 10px 16px; border-radius: 12px; text-decoration: none; cursor: grab; }
 .ev-list { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.hint-sm { font-size: .85rem; color: var(--ink-soft); }
+a.pick { text-decoration: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+a.pick small, button.pick small { margin-left: 0; }
 .admin-tools { display: none; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .admin .admin-tools { display: flex; }
 
@@ -836,8 +839,9 @@ function renderSlot(s, isPast) {
   if (!cancelled) {
     const tools = document.createElement('div'); tools.className = 'slot-tools';
     const cal = document.createElement('button'); cal.type = 'button'; cal.className = 'linkbtn sm'; cal.textContent = '📅 Kalender'; cal.title = 'In deinen Kalender eintragen'; cal.addEventListener('click', () => addToCalendar(s));
+    const ml = document.createElement('button'); ml.type = 'button'; ml.className = 'linkbtn sm'; ml.textContent = '✉️ Einladung'; ml.title = 'E-Mail an alle Mitspieler mit Kalender-Link'; ml.addEventListener('click', () => mailInvite(s));
     const sh = document.createElement('button'); sh.type = 'button'; sh.className = 'linkbtn sm'; sh.textContent = '↗ Teilen'; sh.title = 'Per WhatsApp teilen'; sh.addEventListener('click', () => shareSlot(s));
-    tools.append(cal, sh); el.append(tools);
+    tools.append(cal, ml, sh); el.append(tools);
   }
   if (!isPast && cancelled && canOrganize()) {
     const rb = document.createElement('button'); rb.type = 'button'; rb.className = 'linkbtn sm'; rb.textContent = 'Absage zurücknehmen';
@@ -883,15 +887,43 @@ function shareSlot(s) {
   const text = `🎾 ${isTournament(s) ? (s.title || 'Turnier') + ' · ' : ''}${i.when} · ${s.court}\n${i.who}\n${i.status}\n${i.link}`;
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }
+// Kalenderdateien liefert die Datenbank (supabase/migration-ics.sql): ein Termin oder alle Termine eines Teams als Abo
+const icsSlotUrl = s => `${CFG.supabaseUrl}/rest/v1/rpc/slot_ics?slot_id=${s.id}&apikey=${encodeURIComponent(CFG.supabaseAnonKey)}`;
+const icsTeamUrl = () => `${CFG.supabaseUrl}/rest/v1/rpc/team_ics?team_slug=${encodeURIComponent(G.slug)}&apikey=${encodeURIComponent(CFG.supabaseAnonKey)}`;
+function mailInvite(s) {
+  const i = slotSummary(s), to = i.players.map(p => p.email).filter(Boolean), missing = i.players.filter(p => !p.email).map(shortOf);
+  if (!to.length) { toast('Kein Mitspieler mit E-Mail-Adresse eingetragen.'); return; }
+  const subject = `Padel ${i.when} · ${s.court}`;
+  const body = ['Hallo zusammen,', '', `${isTournament(s) ? (s.title || 'Turnier') : 'Padel'}: ${i.when}`, `Wo: ${i.loc}`, i.who, i.status, '',
+    `In den Kalender eintragen (Outlook, Apple, Google): ${icsSlotUrl(s)}`, `Alle Termine von ${G.name} abonnieren: ${icsTeamUrl()}`, '',
+    `Zum Termin in der App: ${i.link}`, '', `Viele Grüße, ${me.name}`].join('\n');
+  location.href = `mailto:${to.join(',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (missing.length) toast(`Ohne E-Mail-Adresse, bitte selbst informieren: ${missing.join(', ')}`);
+}
+function subscribeCalendar() {
+  const https = icsTeamUrl(), webcal = https.replace(/^https?:/, 'webcal:');
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="modal-card pick-card"><div class="slot-top"><h2>Team-Kalender abonnieren</h2><button class="linkbtn" type="button" data-no>Schließen</button></div>
+    <p>Alle Termine von <b>${G.name}</b> erscheinen in deinem Kalender und aktualisieren sich von selbst: neue Termine, Zeitänderungen, Absagen, Mitspieler. Einmal einrichten, fertig.</p>
+    <div class="pick-list"><a class="pick" href="${webcal}"><span>Apple Kalender / Outlook</span><small>öffnet das Abo direkt</small></a>
+    <button class="pick" type="button" data-copy><span>Google Kalender</span><small>Link kopieren, dann in Google Kalender: Weitere Kalender → Per URL</small></button></div>
+    <p class="hint-sm">Outlook am PC: Kalender hinzufügen → Aus dem Internet abonnieren → Link einfügen. Dein Kalender fragt den Feed etwa stündlich ab.</p></div>`;
+  m.querySelector('[data-no]').addEventListener('click', () => m.remove());
+  m.addEventListener('click', e => { if (e.target === m) m.remove(); });
+  m.querySelector('[data-copy]').addEventListener('click', async () => { try { await navigator.clipboard.writeText(https); toast('Link kopiert.'); } catch (e) { prompt('Link zum Kopieren:', https); } });
+  document.body.append(m);
+}
 const icsStamp = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 const icsEsc = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 async function addToCalendar(s) {
   const i = slotSummary(s), start = new Date(`${s.date}T${s.time}:00`), end = new Date(start.getTime() + s.dur * 60000);
   const details = `${i.who}\n${i.status}\n${i.link}`;
   const pick = await choose('In Kalender eintragen', `${i.when} · ${s.court}`, [
-    { value: 'google', label: 'Google Kalender' }, { value: 'outlook', label: 'Outlook.com' }, { value: 'ics', label: 'Apple, Outlook-App, andere', hint: '.ics-Datei' },
+    { value: 'team', label: `Alle Termine von ${G.name} abonnieren`, hint: 'Outlook, Apple, Google · aktualisiert sich selbst' },
+    { value: 'google', label: 'Nur diesen Termin: Google Kalender' }, { value: 'outlook', label: 'Nur diesen Termin: Outlook.com' }, { value: 'ics', label: 'Nur diesen Termin: Apple, Outlook-App, andere', hint: '.ics-Datei' },
   ]); if (!pick) return;
-  if (pick === 'google') window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(i.title)}&dates=${icsStamp(start)}/${icsStamp(end)}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(i.loc)}`, '_blank', 'noopener');
+  if (pick === 'team') subscribeCalendar();
+  else if (pick === 'google') window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(i.title)}&dates=${icsStamp(start)}/${icsStamp(end)}&details=${encodeURIComponent(details)}&location=${encodeURIComponent(i.loc)}`, '_blank', 'noopener');
   else if (pick === 'outlook') window.open(`https://outlook.live.com/calendar/0/action/compose?rru=addevent&subject=${encodeURIComponent(i.title)}&startdt=${encodeURIComponent(start.toISOString())}&enddt=${encodeURIComponent(end.toISOString())}&body=${encodeURIComponent(details)}&location=${encodeURIComponent(i.loc)}`, '_blank', 'noopener');
   else {
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Padel With Friends//DE', 'BEGIN:VEVENT', `UID:${s.id}@padelwithfriends.at`, `DTSTAMP:${icsStamp(new Date())}`, `DTSTART:${icsStamp(start)}`, `DTEND:${icsStamp(end)}`,
